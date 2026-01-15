@@ -1,8 +1,8 @@
-# backend/routes/health.py
 from fastapi import APIRouter
 from ..db_connection import get_db
 from ..config import API_VERSION
 from ..schemas import HealthResponse
+
 
 router = APIRouter(tags=["health"])
 

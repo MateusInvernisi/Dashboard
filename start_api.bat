@@ -1,39 +1,34 @@
 @echo off
-setlocal
-REM ==========================================================
-REM Inicia a API (Uvicorn) e o Dashboard (Streamlit)
-REM Estrutura esperada:
-REM   backend\main.py  -> FastAPI (objeto app)
-REM   streamlit\app.py -> App Streamlit
-REM ==========================================================
+setlocal EnableExtensions
 
-REM 1) Ir para a pasta do projeto (onde está este .bat)
+REM ===== 0) Ir para a pasta do projeto (onde está este .bat) =====
 cd /d "%~dp0"
 
-REM 2) Criar/ativar o venv se necessário
-if not exist "venv\Scripts\python.exe" (
-  echo [*] Criando venv...
-  py -3 -m venv venv
+REM ===== 1) Ativar .venv existente (NÃO cria nem reinstala pacotes) =====
+set "VENV_DIR=.venv"
+if not exist "%VENV_DIR%\Scripts\python.exe" (
+  echo [ERRO] Ambiente virtual "%VENV_DIR%" nao encontrado.
+  echo Crie uma vez com:
+  echo   python -m venv .venv
+  echo   call .venv\Scripts\activate
+  echo   pip install --upgrade pip
+  echo   pip install -r requirements.txt
+  pause
+  exit /b 1
 )
-call "venv\Scripts\activate"
+call "%VENV_DIR%\Scripts\activate"
 
-REM 3) (Opcional, mas recomendado) instalar deps
-REM if exist "requirements.txt" (
-REM  echo [*] Instalando dependencias...
-REM  python -m pip install --upgrade pip --quiet
-REM  python -m pip install -r requirements.txt --quiet
-REM )
-
-REM 4) Variáveis de ambiente usadas pelo Streamlit
-REM    (se mudar a porta da API, troque aqui também)
-set "API_BASE=http://127.0.0.1:8000"
+REM ===== 2) Variaveis de ambiente usadas pelo Streamlit/FE =====
+set "API_PORT=8000"
+set "API_HOST=127.0.0.1"
+set "API_BASE=http://%API_HOST%:%API_PORT%"
 set "PYTHONUTF8=1"
 
-REM 5) Subir a API FastAPI (em janela separada)
+REM ===== 3) Subir a API (janela separada, herdando .venv) =====
 start "API - Uvicorn" cmd /k ^
- "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload"
+ "python -m uvicorn backend.main:app --host %API_HOST% --port %API_PORT% --reload"
 
-REM 6) Subir o Streamlit (em outra janela)
+REM ===== 4) Subir o Streamlit (outra janela, herdando .venv) =====
 start "Dashboard - Streamlit" cmd /k ^
  "streamlit run streamlit\app.py"
 

@@ -1,43 +1,29 @@
-# backend/main.py
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
-
-from .config import API_TITLE, API_VERSION, API_DESCRIPTION
-
-# Routers
+from fastapi import FastAPI, Depends, Request
 from .routes.health import router as health_router
+from .routes.auth import router as auth_router
 from .routes.kpi_gestao import router as gestao_router
 from .routes.kpi_paciente import router as paciente_router
 from .routes.pacientes_internados import router as internados_router
 from .routes.referenciais import router as referenciais_router
-from .routes.debug import router as debug_router
+from .config import API_VERSION
+# from .routes.debug import router as debug_router   # opcional
+from .deps import get_current_user
 
-load_dotenv()
+app = FastAPI(title="KPIs CTI API")
 
-app = FastAPI(title=API_TITLE, version=API_VERSION, description=API_DESCRIPTION)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], allow_credentials=True,
-    allow_methods=["*"], allow_headers=["*"],
-)
-
-# Middleware para anexar a versão da API em todas as respostas
 @app.middleware("http")
 async def add_version_header(request: Request, call_next):
-    resp = await call_next(request)
-    resp.headers["X-API-Version"] = API_VERSION
-    return resp
+    response = await call_next(request)
+    response.headers["X-API-Version"] = API_VERSION
+    return response
 
-# Inclui as rotas
+# Público
 app.include_router(health_router)
-app.include_router(gestao_router)
-app.include_router(paciente_router)
-app.include_router(internados_router)
-app.include_router(referenciais_router)
-app.include_router(debug_router)
+app.include_router(auth_router)
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=True)
+# Protegido (exige Bearer token)
+app.include_router(gestao_router,        dependencies=[Depends(get_current_user)])
+app.include_router(paciente_router,      dependencies=[Depends(get_current_user)])
+app.include_router(internados_router,    dependencies=[Depends(get_current_user)])
+app.include_router(referenciais_router,  dependencies=[Depends(get_current_user)])
+# app.include_router(debug_router, dependencies=[Depends(get_current_user)])

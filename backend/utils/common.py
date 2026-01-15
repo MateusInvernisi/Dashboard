@@ -1,6 +1,5 @@
-# backend/utils/common.py
 from datetime import datetime, timezone, date, timedelta
-from typing import List, Dict, Tuple
+from typing import List, Dict, Tuple, Any
 import unicodedata
 from fastapi import HTTPException
 from pymongo.database import Database
@@ -109,3 +108,84 @@ def resolve_col(db: Database, candidates: List[str]) -> str:
         if c in names:
             return c
     return candidates[0]
+
+def coerce_dt(v):
+    """Converte str/datetime para datetime *aware* UTC; None -> None."""
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.astimezone(timezone.utc) if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    try:
+        if isinstance(v, str):
+            v = v.replace("Z", "+00:00").strip()
+        dt = datetime.fromisoformat(v)
+        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+def overlap_seconds(a_start: datetime, a_end: datetime | None,
+                    b_start: datetime, b_end: datetime) -> float:
+    """Segundos de sobreposição entre [a_start, a_end] (a_end pode ser None) e [b_start, b_end)."""
+    a0 = coerce_dt(a_start)
+    a1 = coerce_dt(a_end) if a_end else None
+    b0 = coerce_dt(b_start)
+    b1 = coerce_dt(b_end)
+    if not a0 or not b0 or not b1:
+        return 0.0
+    if a1 is None:
+        a1 = datetime.now(timezone.utc)
+    ini = max(a0, b0)
+    fim = min(a1, b1)
+    secs = (fim - ini).total_seconds()
+    return secs if secs > 0 else 0.0
+
+def normaliza_destino(s: dict[str, Any]) -> str:
+    # Esta função parece ser menos usada, mas vamos corrigir mesmo assim.
+    # A lógica granular é mais importante.
+    dest = (s.get("destino_alta") or "").lower().strip()
+    desf = (s.get("desfecho") or "alta").lower().strip()
+
+    if "obito" in desf or "óbito" in desf:
+        return "obito"
+    if "domicilio" in dest or "domicílio" in dest:
+        return "domicilio"
+    if "transfer" in desf or "transfer" in dest:
+        if "outro hospital" in dest:
+             return "transferencia_outro_hospital"
+        return "transferencia" # Categoria genérica
+    
+    # Se chegou até aqui e não é óbito, provavelmente é uma alta interna
+    return "enfermaria" # Ou "alta_interna"
+
+def classifica_destino_granular(s: dict[str, Any]) -> str:
+    dest_txt = (s.get("destino_alta") or "").lower()
+    desfecho = (s.get("desfecho") or "").lower()
+
+    # 1. Checar Óbito primeiro
+    if "obito" in desfecho or "óbito" in desfecho:
+        return "obito"
+
+    # 2. Checar Transferências
+    if ("transfer" in desfecho) or ("transfer" in dest_txt):
+        if any(k in dest_txt for k in ["cti", "uti", "u.t.i", "intensiva", "terapia intensiva"]):
+            return "transferencia_cti"
+        if any(k in dest_txt for k in ["outro hospital", "outro hosp", "hospital "]):
+             # Você mencionou "transferencia_outro_hospital"
+            return "transferencia_outro_hospital"
+        return "transferencia_outro_setor"
+
+    # 3. Checar Domicílio (Alta para casa)
+    if "domicilio" in dest_txt or "domicílio" in dest_txt:
+        return "domicilio"
+        
+    # 4. Checar Alta para Enfermaria (padrão)
+    if "enfermaria" in dest_txt:
+        return "enfermaria"
+
+    # 5. Se o desfecho for 'alta' mas o destino não foi especificado,
+    # assumimos enfermaria como padrão.
+    if "alta" in desfecho:
+        return "enfermaria"
+
+    # 6. Fallback final
+    return "outros" # Evite usar "enfermaria" como fallback genérico

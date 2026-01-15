@@ -3,8 +3,9 @@ from datetime import datetime
 def dias_para_dias_horas(valor_dias: float) -> str:
     if valor_dias is None:
         return "-"
+    valor_dias = float(valor_dias or 0.0)
     dias = int(valor_dias)
-    horas = int(round((valor_dias - dias) * 24))
+    horas = int((valor_dias - dias) * 24)
     return f"{dias} dias e {horas} horas"
 
 

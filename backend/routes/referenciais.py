@@ -1,4 +1,3 @@
-# backend/routes/referenciais.py
 from fastapi import APIRouter, Depends
 from pymongo.database import Database
 from ..db_connection import get_db

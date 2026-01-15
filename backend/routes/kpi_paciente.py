@@ -1,8 +1,9 @@
-# backend/routes/kpi_paciente.py
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from ..indicadores.paciente import build_kpi_paciente
 from ..schemas import PacienteKPIResponse
 from ..deps import parse_id_internacao, IdInternacaoPath
+from ..config import API_VERSION
 
 router = APIRouter(prefix="/kpi", tags=["paciente"])
 
@@ -18,15 +19,17 @@ ERRORS = {
         "content": {"application/json": {
             "example": {"detail": "id_internacao 'H123-456' não encontrada"}
         }},
-    }
+    },
 }
 
 @router.get("/paciente/{id_internacao}", response_model=PacienteKPIResponse, responses=ERRORS)
 def kpi_paciente(p: IdInternacaoPath = Depends(parse_id_internacao)):
-    """
-    KPIs detalhados por internação (ventilação, dispositivos, antibióticos, labs).
-    """
     data = build_kpi_paciente(p.id_internacao)
     if "error" in data:
         raise HTTPException(404, data["error"])
+
+    data["meta"] = {
+        "versao": API_VERSION,
+        "gerado_em": datetime.now(timezone.utc),
+    }
     return data
